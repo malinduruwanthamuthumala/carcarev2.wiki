@@ -1,0 +1,1 @@
+Local Deployment of the react application using Nginx and jenkins
