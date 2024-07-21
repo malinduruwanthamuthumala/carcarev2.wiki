@@ -1,7 +1,9 @@
 Set Up Jenkins
 
-docker pull jenkins/jenkins:lts
-docker run -d -p 8081:8080 -p 50000:50000 --name jenkins-master -v jenkins_home:/var/jenkins_home jenkins/jenkins:lts
+`docker pull jenkins/jenkins:lts`
+`docker run -d -p 8081:8080 -p 50000:50000 --name jenkins-master -v jenkins_home:/var/jenkins_home jenkins/jenkins:lts`
+
+
 
 Setup jenkins CLI through docker
 
@@ -25,7 +27,7 @@ COPY jenkins-cli.jar /app/jenkins-cli.jar
 ENTRYPOINT ["java", "-jar", "jenkins-cli.jar"]
 ```
 
-### Build the Docker Image
+### Build the Docker Image got the docker CLI
 
 Run the following command in the directory containing your `Dockerfile`:
 
