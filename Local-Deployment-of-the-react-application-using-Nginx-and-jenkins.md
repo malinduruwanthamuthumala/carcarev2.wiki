@@ -1,16 +1,12 @@
-Local Deployment of the react application using Nginx and jenkins
+Alright, let's start from the beginning and go through the complete setup to build and deploy your React application using Docker and Jenkins. Here’s a step-by-step guide:
 
+### 1. Ensure Docker and Jenkins are Running
 
-To include creating an Nginx web server locally using Docker and deploying your React application via Jenkins, follow these steps:
+You already have Jenkins running in a Docker container, as confirmed by your `docker ps` output. The Jenkins container is running and exposed on port 8081.
 
-### Prerequisites
-- Ensure Docker is installed and running on your local machine.
-- Ensure Jenkins is configured and has access to Docker (Jenkins user needs to be added to the Docker group).
+### 2. Verify Dockerfile in React Project
 
-### Steps
-
-#### 1. Create Dockerfile for Nginx
-First, create a `Dockerfile` for Nginx to serve your React application. This Dockerfile will be used to build a Docker image with Nginx configured to serve your React app.
+Ensure your `Dockerfile` for the React project is correct. It should be in the root directory of your project:
 
 ```dockerfile
 # Use the official Nginx image from the Docker Hub
@@ -26,99 +22,115 @@ EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
-Save this file in your project directory.
+### 3. Share Docker Socket with Jenkins Container
 
-#### 2. Build the React Application in Jenkins
+To allow Jenkins to run Docker commands, you need to share the Docker socket from the host machine to the Jenkins container.
 
-1. **Jenkins Pipeline Configuration**: Edit your `Jenkinsfile` to include the steps to build the React application, create the Docker image, and run the container.
+1. **Stop the Jenkins container**:
+   ```sh
+   docker stop jovial_hofstadter
+   ```
 
-```groovy
-pipeline {
-    agent any
-    tools {
-        nodejs 'NodeJS 14' // Ensure this matches your NodeJS setup
-    }
-    environment {
-        DOCKER_IMAGE = 'my-react-app:latest'
-    }
-    stages {
-        stage('Checkout') {
-            steps {
-                git branch: 'main', url: 'https://your-repo-url.git'
-            }
-        }
-        stage('Install Dependencies') {
-            steps {
-                sh 'npm install'
-            }
-        }
-        stage('Build') {
-            steps {
-                sh 'npm run build'
-            }
-        }
-        stage('Build Docker Image') {
-            steps {
-                script {
-                    docker.build(DOCKER_IMAGE)
-                }
-            }
-        }
-        stage('Run Docker Container') {
-            steps {
-                script {
-                    // Stop any running container
-                    sh 'docker stop my-react-container || true && docker rm my-react-container || true'
+2. **Remove the Jenkins container**:
+   ```sh
+   docker rm jovial_hofstadter
+   ```
 
-                    // Run the new container
-                    sh 'docker run -d --name my-react-container -p 80:80 ' + DOCKER_IMAGE
-                }
-            }
-        }
-    }
-    post {
-        always {
-            // Clean up workspace
-            cleanWs()
-        }
-    }
-}
-```
+3. **Run Jenkins with Docker socket binding**:
+   ```sh
+   docker run --name jenkins -d \
+     -v /var/run/docker.sock:/var/run/docker.sock \
+     -v jenkins_home:/var/jenkins_home \
+     -p 8081:8080 \
+     -p 50000:50000 \
+     jenkins/jenkins:lts
+   ```
 
-### Explanation:
+### 4. Access Jenkins and Install Necessary Plugins
 
-- **Checkout**: Checks out the code from the repository.
-- **Install Dependencies**: Installs the necessary npm dependencies.
-- **Build**: Builds the React application.
-- **Build Docker Image**: Builds the Docker image using the `Dockerfile`.
-- **Run Docker Container**: Stops any existing container with the same name and runs a new container from the built image.
+1. **Access Jenkins**:
+   Open your browser and navigate to `http://localhost:8081`.
 
-### 3. Jenkins Configuration
+2. **Install Docker Plugin**:
+   - Go to **Manage Jenkins** → **Manage Plugins**.
+   - Install the **Docker Pipeline** plugin.
 
-1. **Install Docker Pipeline Plugin**:
-   - Ensure you have the Docker Pipeline plugin installed in Jenkins. Go to **Manage Jenkins** → **Manage Plugins** → **Available** and search for **Docker Pipeline**.
+### 5. Create Jenkins Pipeline Job
 
-2. **Docker Permission**:
-   - Make sure Jenkins has permission to run Docker commands. You might need to add the Jenkins user to the Docker group:
-     ```sh
-     sudo usermod -aG docker jenkins
-     ```
-   - Restart the Jenkins service after this change:
-     ```sh
-     sudo systemctl restart jenkins
-     ```
+1. **Create a New Pipeline Job**:
+   - Go to Jenkins Dashboard → New Item → Enter a name for the job → Select **Pipeline** → Click **OK**.
 
-### 4. Trigger the Jenkins Job
+2. **Configure Pipeline Script**:
+   - Under the **Pipeline** section, define your pipeline script. Here’s an example Jenkinsfile:
 
-1. **Run the Jenkins Job**:
-   - Trigger the Jenkins job manually or configure it to run on a schedule or on push to your repository.
+   ```groovy
+   pipeline {
+       agent any
+       tools {
+           nodejs 'NodeJS 14' // Ensure this matches your NodeJS setup
+       }
+       environment {
+           DOCKER_IMAGE = 'my-react-app:latest'
+       }
+       stages {
+           stage('Checkout') {
+               steps {
+                   git 'https://your-repo-url.git' // Replace with your repository URL
+               }
+           }
+           stage('Install Dependencies') {
+               steps {
+                   sh 'npm install'
+               }
+           }
+           stage('Build React App') {
+               steps {
+                   sh 'npm run build'
+               }
+           }
+           stage('Build Docker Image') {
+               steps {
+                   script {
+                       docker.build(DOCKER_IMAGE)
+                   }
+               }
+           }
+           stage('Run Docker Container') {
+               steps {
+                   script {
+                       sh 'docker stop my-react-container || true && docker rm my-react-container || true'
+                       sh 'docker run -d --name my-react-container -p 80:80 ' + DOCKER_IMAGE
+                   }
+               }
+           }
+       }
+   }
+   ```
 
-2. **Verify Deployment**:
-   - After the job completes, navigate to `http://localhost` to verify that your React application is being served by the Nginx server running in the Docker container.
+### 6. Build and Deploy
+
+1. **Save the Jenkins Job**:
+   Click **Save** to apply the changes.
+
+2. **Trigger the Build**:
+   Click **Build Now** to start the build process.
+
+### 7. Verify Deployment
+
+1. **Check Docker Containers**:
+   After the build completes, verify that your Docker container is running:
+   ```sh
+   docker ps
+   ```
+
+2. **Access the React Application**:
+   Open your browser and navigate to `http://localhost` to see your deployed React application.
 
 ### Summary
-- **Dockerfile**: Configures Nginx to serve your React application.
-- **Jenkinsfile**: Builds the React application, creates a Docker image, and runs an Nginx container to serve the application.
-- **Jenkins Configuration**: Ensures Jenkins can execute Docker commands and the necessary plugins are installed.
 
-By following these steps, you can automate the process of building and deploying your React application using Jenkins and Docker, ensuring a consistent and efficient workflow.
+- **Dockerfile**: Ensure it is in the root directory of your React project.
+- **Jenkins Setup**: Start Jenkins container with Docker socket binding.
+- **Pipeline Job**: Create a pipeline job in Jenkins to build and deploy your React application.
+- **Build and Deploy**: Trigger the build and verify the deployment.
+
+By following these steps, you should be able to build and deploy your React application using Docker and Jenkins.
